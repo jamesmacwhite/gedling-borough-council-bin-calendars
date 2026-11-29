@@ -28,6 +28,17 @@ router.get('/get-bin-collection-calendar', async (request, env, ctx) => {
   }
 
   const browser = await puppeteer.launch(env.MYBROWSER);
+
+  // Always release the Browser Rendering session, including on early error returns.
+  try {
+    return await scrapeBinCollectionCalendar(browser, addressQuery, env);
+  }
+  finally {
+    await browser.close();
+  }
+});
+
+async function scrapeBinCollectionCalendar(browser, addressQuery, env) {
   const page = await browser.newPage();
   const timeout = env.PUPPETEER_BROWSER_TIMEOUT ?? 30000;
   const manualAddressCheckboxSelector = '.custom-control-input.input_boolean';
@@ -57,7 +68,7 @@ router.get('/get-bin-collection-calendar', async (request, env, ctx) => {
   // Trigger navigation to initial summary page
   try {
     await Promise.all([
-      page.waitForNavigation({ waitUntil: 'networkidle0' }),
+      page.waitForNavigation({ waitUntil: 'load' }),
       page.click('input[value="View collection days"]')
     ]);
   }
@@ -65,13 +76,15 @@ router.get('/get-bin-collection-calendar', async (request, env, ctx) => {
     return error(500, 'Failed to get collection summary page');
   }
 
-  const yearlyCalendarButton = 'input[value="View 2025/2026 collection days"]';
-  await page.waitForSelector(yearlyCalendarButton);
+  // The button label includes the collection year (e.g. "View 2026/2027 collection days"),
+  // so match on its shape rather than a hardcoded year that breaks every calendar year update.
+  const yearlyCalendarButton = 'input[type="submit"][value^="View 20"][value$=" collection days"]';
 
   // Trigger navigation to yearly calendar view page
   try {
+    await page.waitForSelector(yearlyCalendarButton);
     await Promise.all([
-      page.waitForNavigation({ waitUntil: 'networkidle0' }),
+      page.waitForNavigation({ waitUntil: 'load' }),
       page.click(yearlyCalendarButton)
     ]);
   }
@@ -79,44 +92,67 @@ router.get('/get-bin-collection-calendar', async (request, env, ctx) => {
     return error(500, 'Failed to get yearly calendar page');
   }
 
-  function parseWidget(raw) {
-    if (!raw) { 
-      return error(500, 'The data-params attribute could not be found');
+  // Helpers throw WidgetError so a failure surfaces as an error response,
+  // rather than an error Response object being read as widget data.
+  class WidgetError extends Error {}
+
+  function parseWidget(raw, name) {
+    if (!raw) {
+      throw new WidgetError(`The data-params attribute could not be found for the ${name} widget.`);
     }
 
     try {
       return JSON.parse(raw);
-    } 
+    }
     catch {
-      return error(500, 'Invalid JSON was returned.');
+      throw new WidgetError(`Invalid JSON was returned for the ${name} widget.`);
     }
   }
 
-  async function extractWidget(page, selector) {
+  async function extractWidget(page, selector, name) {
+    let raw;
+
     try {
       await page.waitForSelector(selector);
-      const raw = await page.$eval(selector, el =>
-        el.getAttribute('data-params')
-      );
+      raw = await page.$eval(selector, el => el.getAttribute('data-params'));
+    }
+    catch {
+      throw new WidgetError(`Failed to extract ${name} widget data from the page.`);
+    }
 
-      return parseWidget(raw);
-    }
-    catch(err) {
-      return error(500, 'Failed to extract widget data from the page.');
-    }
+    return parseWidget(raw, name);
   }
 
   const addressDataSelector = '#mats_content_wrapper > div > form > div > div:nth-child(2) > div > div.page_cell.contains_widget.col-12.col-lg-8 > div > div';
   const widgetSelector = '#mats_content_wrapper > div > form > div > div:nth-child(3) > div > div';
 
-  const addressWidgetData = await extractWidget(page, addressDataSelector);
-  const collectionWidgetData = await extractWidget(page, widgetSelector);
+  let address;
+  let collections;
+
+  try {
+    const addressWidgetData = await extractWidget(page, addressDataSelector, 'address');
+    const collectionWidgetData = await extractWidget(page, widgetSelector, 'collections');
+
+    address = addressWidgetData?.template_data?.address;
+    collections = collectionWidgetData?.template_data?.collections;
+
+    if (!address) {
+      throw new WidgetError('The address widget did not contain an address.');
+    }
+
+    if (!Array.isArray(collections)) {
+      throw new WidgetError('The collections widget did not contain a collections list.');
+    }
+  }
+  catch (err) {
+    if (err instanceof WidgetError) {
+      return error(500, err.message);
+    }
+
+    throw err;
+  }
+
   const collectionUrl = page.url();
-
-  await browser.close();
-
-  const address = addressWidgetData?.template_data?.address ?? null;
-  const collections = collectionWidgetData?.template_data?.collections ?? null;
 
   return json({
     addressQuery: addressQuery,
@@ -124,7 +160,7 @@ router.get('/get-bin-collection-calendar', async (request, env, ctx) => {
     binCollectionUrl: collectionUrl,
     collections: collections
   });
-});
+}
 
 /**
  * Legacy street search endpoint
