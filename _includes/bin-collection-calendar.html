@@ -25,6 +25,55 @@
     let addressInput = document.querySelector('#address');
     let calendarCollectionData = document.querySelector('#calendar-collections-data');
 
+    class CalendarSearchError extends Error {
+        constructor(message, candidates = []) {
+            super(message);
+            this.candidates = candidates;
+        }
+    }
+
+    // Shown when the API cannot safely pick one address (e.g. a street name search), so the
+    // user can choose the right one instead of getting another address's collection dates.
+    function renderAddressCandidates(candidates) {
+        calendarCollectionData.replaceChildren();
+
+        const heading = document.createElement('h2');
+        heading.className = 'h5 mb-2';
+        heading.tabIndex = -1;
+        heading.textContent = 'Did you mean one of these addresses?';
+
+        const hint = document.createElement('p');
+        hint.className = 'mb-3';
+        hint.textContent = 'Your search matched more than one address. Select your address to get its collection dates. If it is not listed, include your house number in the search.';
+
+        const list = document.createElement('div');
+        list.className = 'd-flex flex-wrap gap-2';
+        list.setAttribute('role', 'group');
+        list.setAttribute('aria-label', 'Matching addresses');
+
+        candidates.forEach(candidate => {
+            const option = document.createElement('button');
+            option.type = 'button';
+            option.className = 'btn btn-outline-gedling-red text-start';
+            option.textContent = candidate;
+            option.addEventListener('click', () => {
+                addressInput.value = candidate;
+                calendarForm.requestSubmit();
+            });
+            list.appendChild(option);
+        });
+
+        calendarCollectionData.append(heading, hint, list);
+        heading.focus();
+    }
+
+    function renderSearchError(message) {
+        const errorMessage = document.createElement('p');
+        errorMessage.className = 'text-danger fw-bold mb-0';
+        errorMessage.textContent = message;
+        calendarCollectionData.replaceChildren(errorMessage);
+    }
+
     calendarForm.addEventListener('submit', event => {
 
         event.preventDefault();
@@ -37,13 +86,18 @@
         </div>`;
 
 
-        fetch(`{{ calendarSearchUrl }}${addressInput.value}`)
-            .then((response) => {
+        fetch(`{{ calendarSearchUrl }}${encodeURIComponent(addressInput.value)}`)
+            .then(async (response) => {
+                const data = await response.json().catch(() => null);
+
                 if (!response.ok) {
-                    throw new Response(`HTTP error occurred. HTTP error: ${response.status} ${response.statusText}`);
+                    throw new CalendarSearchError(
+                        data?.error ?? `HTTP error occurred. HTTP error: ${response.status} ${response.statusText}`,
+                        Array.isArray(data?.candidates) ? data.candidates : []
+                    );
                 }
 
-                return response.json();
+                return data;
             })
             .then((data) => {
 
@@ -80,6 +134,7 @@
                             "General Collection Service": "trash-fill",
                             "Glass Collection Service": "archive-fill",
                             "Recycling Collection Service": "recycle",
+                            'Garden Collection Service': "leaf-fill",
                         };
 
                         // Re-label schedule names from API data
@@ -87,6 +142,7 @@
                             "General Collection Service": "Black Bin Day",
                             "Glass Collection Service": "Glass Box Day",
                             "Recycling Collection Service": "Green Bin Day",
+                            'Garden Collection Service': "Garden Bin Day",
                         }
 
                         const item = document.createElement("div");
@@ -118,8 +174,14 @@
                 });
             })
             .catch((error) => {
-                calendarCollectionData.innerHTML = `<p class="text-danger fw-bold mb-0">${error}</p>`
                 console.error("Error fetching data:", error);
+
+                if (error.candidates?.length) {
+                    renderAddressCandidates(error.candidates);
+                    return;
+                }
+
+                renderSearchError(error.message ?? String(error));
             });
     });
 </script>

@@ -24,14 +24,33 @@ Since November 2025, Gedling Borough Council changed the data model from street 
 
 Because of the changes to Gedling Borough Council's website, the use of puppeteer with browser rendering is used to provide this data, as it requires searching individual addresses and viewing each generated collection days page for that address. The design of the new system uses AJAX and has various CSRF and generated website tokens which are difficult to generate/scrape without using a browser/interaction.
 
-The address value provided should ideally be a full Gedling address e.g. `101 Arnold Lane Gedling Nottingham NG4 4HE`. This is because the autocomplete search does partial matching and the worker selects the first result from the autocomplete results. Using full searches reduces the issue of selecting the wrong address. Although searches such as `101 Arnold Lane` will work, but depending on the search input, could lead to ambigious results if multiple are returned.
+The address value provided should ideally be a full Gedling address e.g. `101 Arnold Lane Gedling Nottingham NG4 4HE`. The autocomplete search does partial matching and sorts results as text (so `12 Wymondham Close` is listed before `2 Wymondham Close`), so the worker does not simply select the first result. Matching ignores case, commas and full stops, and an address is selected in this order:
+
+1. A result that exactly matches the search, e.g. `2 Wymondham Close Arnold Nottingham NG5 6PQ`.
+2. The only result that starts with the search, e.g. `101 Arnold Lane` or `2 Wymondham Close`. Matching is on whole words, so `2 Wymondham Close` never matches `12 Wymondham Close`.
+3. The only result returned, as long as its house number matches the search.
+
+If no result can be safely selected (for example a street name search such as `Wymondham Close`), a `404` is returned with the `candidates` from the autocomplete results, sorted by house number, any of which can be used as the search value. The council autocomplete returns 15 results per page; the worker loads up to 5 pages (around 75 addresses), so for a very broad search the full list may not be included; add the house number to narrow the search. While further pages exist, only an exact match is selected, so a partial search is never matched against an incomplete list:
+
+```json
+{
+  "status": 404,
+  "error": "No address exactly matched the search. Try one of the candidate addresses as the search value.",
+  "candidates": [
+    "1 Wymondham Close Arnold Nottingham NG5 6PQ",
+    "2 Wymondham Close Arnold Nottingham NG5 6PQ"
+  ]
+}
+```
+
+If the autocomplete search returns no results at all, a `404` is returned without `candidates`.
 
 The following process happens with this endpoint:
 
 1. A headless browser through puppeteer is used to navigate to `https://waste.digital.gedling.gov.uk/w/webpage/bin-collections`
-2. The search input provided is passed to the autocomplete address search component to trigger the address selection
+2. The search input provided is passed to the autocomplete address search component, and the matching address is selected from the results (see matching rules above)
 3. Go to the view collection days widget page for the address input
-4. View the full 2025/26 collection data widget to obtain the full calendar data.
+4. View the full yearly collection data widget (e.g. 2026/27) to obtain the full calendar data.
 5. Locate the widget data-params which provides full data as encoded JSON.
 6. Extract the JSON and return the collection data information as a JSON response.
 

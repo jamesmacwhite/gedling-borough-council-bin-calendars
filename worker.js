@@ -38,6 +38,90 @@ router.get('/get-bin-collection-calendar', async (request, env, ctx) => {
   }
 });
 
+/**
+ * Normalise an address for comparison: case, commas/full stops and repeated whitespace are ignored.
+ */
+function normaliseAddress(value) {
+  return normaliseAddressQuery(value).toLowerCase();
+}
+
+/**
+ * Strip punctuation the council search does not handle (commas, full stops) and collapse whitespace.
+ */
+function normaliseAddressQuery(value) {
+  return String(value ?? '')
+    .replace(/[,.]/g, ' ')
+    .replace(/\s+/g, ' ')
+    .trim();
+}
+
+/**
+ * Pick the autocomplete result that matches the query, or null when no result is a safe match.
+ * 1. An exact (normalised) match, e.g. a full address.
+ * 2. A single result that starts with the query on a word boundary, e.g. "101 Arnold Lane".
+ *    The boundary stops "2 Wymondham Close" matching "12 Wymondham Close" or "2A Wymondham Close".
+ * 3. A single result whose first token (usually the house number) equals the query's.
+ * With `exactOnly`, only rule 1 applies (used while the result list is incomplete).
+ */
+function findBestAddressMatch(query, results, { exactOnly = false } = {}) {
+  const normalisedQuery = normaliseAddress(query);
+
+  if (!normalisedQuery || results.length === 0) {
+    return null;
+  }
+
+  const candidates = results.map(result => ({ ...result, normalised: normaliseAddress(result.label) }));
+
+  const exactMatch = candidates.find(result => result.normalised === normalisedQuery);
+  if (exactMatch || exactOnly) {
+    return exactMatch ?? null;
+  }
+
+  const prefixMatches = candidates.filter(result => result.normalised.startsWith(`${normalisedQuery} `));
+  if (prefixMatches.length === 1) {
+    return prefixMatches[0];
+  }
+
+  if (candidates.length === 1) {
+    const firstToken = value => value.split(' ')[0];
+    if (firstToken(candidates[0].normalised) === firstToken(normalisedQuery)) {
+      return candidates[0];
+    }
+  }
+
+  return null;
+}
+
+/**
+ * The autocomplete list re-renders as each character is typed, so wait until it stops changing
+ * to avoid reading results for a partial query.
+ */
+async function waitForStableAddressResults(page, selector, timeout, interval = 750) {
+  // `interaction` is "record" for an address and "load_more" for the council's pagination item.
+  const readResults = () => page.$$eval(selector, items => items.map(item => ({
+    id: item.getAttribute('data-id'),
+    interaction: item.getAttribute('data-ts_interaction'),
+    label: (item.getAttribute('aria-label') || item.textContent || '').trim(),
+  })));
+
+  const deadline = Date.now() + timeout;
+  let previous = await readResults();
+
+  while (Date.now() < deadline) {
+    await new Promise(resolve => setTimeout(resolve, interval));
+    const current = await readResults();
+
+    // An empty list is valid once it is stable: the search showed its "No results" hint.
+    if (JSON.stringify(current) === JSON.stringify(previous)) {
+      return current.filter(result => result.id);
+    }
+
+    previous = current;
+  }
+
+  throw new Error('Address autocomplete results did not settle before the timeout.');
+}
+
 async function scrapeBinCollectionCalendar(browser, addressQuery, env) {
   const page = await browser.newPage();
   const timeout = env.PUPPETEER_BROWSER_TIMEOUT ?? 30000;
@@ -53,13 +137,69 @@ async function scrapeBinCollectionCalendar(browser, addressQuery, env) {
     return error(500, `Failed to load Gedling Borough Council bin collections page: ${env.GEDLING_BIN_COLLECTIONS_SEARCH_URL}`);
   }
 
+  const resultItemsSelector = '.relation_path_type_ahead_results_holder > ul > li';
+  const loadMoreSelector = `${resultItemsSelector}[data-ts_interaction="load_more"]`;
+  const noResultsSelector = '.relation_path_type_ahead_results_holder .type_ahead_hint';
+  // The council returns 15 results per page; cap paging so a broad search stays quick.
+  const maxResultPages = 5;
+  let addressResults = [];
+  let selectedAddress = null;
+
   try {
       const manualAddressCheckbox = await page.waitForSelector(manualAddressCheckboxSelector);
       await manualAddressCheckbox.click();
       await page.waitForSelector(searchInputSelector);
-      await page.type(searchInputSelector, addressQuery, { delay: 100 });
-      await page.waitForSelector('.relation_path_type_ahead_results_holder > ul');
-      await page.click('.relation_path_type_ahead_results_holder > ul > li:first-child');
+      // The council search returns no results when the query contains commas, so type a normalised value.
+      await page.type(searchInputSelector, normaliseAddressQuery(addressQuery), { delay: 100 });
+      await page.waitForSelector(`${resultItemsSelector}, ${noResultsSelector}`);
+
+      let items = await waitForStableAddressResults(page, resultItemsSelector, timeout);
+
+      for (let resultPage = 1; ; resultPage++) {
+        addressResults = items.filter(item => item.interaction === 'record' && item.id);
+        const hasMoreResults = items.some(item => item.interaction === 'load_more');
+
+        // The autocomplete sorts results as text (e.g. "12 Wymondham Close" before "2 Wymondham Close"),
+        // so the first result is often not the address searched for. While more pages exist, only an
+        // exact match is safe: a later page could hold another address that also fits the search.
+        selectedAddress = findBestAddressMatch(addressQuery, addressResults, { exactOnly: hasMoreResults });
+
+        if (selectedAddress || !hasMoreResults || resultPage >= maxResultPages) {
+          break;
+        }
+
+        const loadedCount = items.length;
+        await page.click(loadMoreSelector);
+        await page.waitForFunction(
+          (selector, count) => document.querySelectorAll(selector).length > count,
+          {},
+          resultItemsSelector,
+          loadedCount
+        );
+        items = await waitForStableAddressResults(page, resultItemsSelector, timeout);
+      }
+  }
+  catch (err) {
+    console.error('Address autocomplete error:', err);
+    return error(500, 'Failed to get address autocomplete results.');
+  }
+
+  if (addressResults.length === 0) {
+    return error(404, 'No addresses were found for the search. Please check the address is within the Gedling Borough Council area.');
+  }
+
+  if (!selectedAddress) {
+    return error(404, {
+      error: 'No address exactly matched the search. Try one of the candidate addresses as the search value.',
+      // Natural sort so house numbers are in order (2 before 10), unlike the council's text sort.
+      candidates: addressResults
+        .map(result => result.label)
+        .sort((a, b) => a.localeCompare(b, 'en-GB', { numeric: true, sensitivity: 'base' })),
+    });
+  }
+
+  try {
+    await page.click(`${resultItemsSelector}[data-id="${selectedAddress.id}"]`);
   }
   catch (err) {
     return error(500, 'Failed to select an address from autocomplete results.');
@@ -161,278 +301,6 @@ async function scrapeBinCollectionCalendar(browser, addressQuery, env) {
     collections: collections
   });
 }
-
-/**
- * Legacy street search endpoint
- * https://apps.gedling.gov.uk/refuse/search.aspx
- */
-router.get('/street-search', async (request, env, ctx) => {
-  const refuseCollectionJsonKeys = [
-    'Location',
-    'Area',
-    'Calendar PDF URL',
-    'Email Subscribe URL',
-    'Schedule Identifier',
-    'Schedule Name',
-    'Calendar URL',
-  ];
-
-  const gardenWasteCollectionJsonKeys = [
-    'Location',
-    'Numbers',
-    'Area',
-    'Calendar PDF URL',
-    'Email Subscribe URL',
-    'Schedule Identifier',
-    'Schedule Name',
-    'Calendar URL',
-  ];
-
-  const gedlingRefuseSearchUrl = env.GEDLING_LEGACY_REFUSE_SEARCH_URL;
-  const baseUrl = env.BASE_URL;
-
-  if (!gedlingRefuseSearchUrl || !baseUrl) {
-    return error(500, 'Worker configuration error: missing GEDLING_LEGACY_REFUSE_SEARCH_URL and/or BASE_URL.');
-  }
-
-  const appBaseUrl = new URL(gedlingRefuseSearchUrl).origin;
-
-  function getAttributeValue(html, selector) {
-    const root = parse(html);
-    const el = root.querySelector(selector);
-    return el?.getAttribute('value') ?? null;
-  }
-
-  function getCollectionIdentifier(url) {
-    if (!url) {
-      return null;
-    }
-
-    const parts = url.split('/');
-
-    return parts.pop() || null;
-  }
-
-  function formatRefuseCalendarPDFUrl(path) {
-    if (!path) {
-      return null;
-    }
-
-    return new URL(`/refuse/${path}`, appBaseUrl).toString();
-  }
-
-  function formatGardenCalendarPDFUrl(path) {
-    if (!path) {
-      return null;
-    }
-
-    return new URL(path, appBaseUrl).toString();
-  }
-
-  function formatCollectionUrl(slug, isGardenBinType = false) {
-    if (!slug) { 
-      return null;
-    }
-
-    const pathName = isGardenBinType ? 'garden' : 'refuse';
-    return new URL(`collections/${pathName}/${slug}`, baseUrl).toString();
-  }
-
-  function formatCollectionName(url) {
-    if (!url) { 
-      return null;
-    }
-
-    const lastSegment = url.split('/').pop();
-
-    if (!lastSegment) { 
-      return null;
-    }
-
-    const parts = lastSegment.split('-');
-    if (parts.length < 2) { 
-      return null; 
-    }
-
-    const weekDay = parts[0].replace(/\b[a-z]/g, (letter) => letter.toUpperCase());
-    const schedule = parts[1].toUpperCase();
-
-    return `${weekDay} ${schedule}`;
-  }
-
-  const streetName = request.query.streetName ?? null;
-
-  if (!streetName) {
-    return error(400, 'Missing street name parameter.');
-  }
-
-  if (streetName.length < 5) {
-    return error(400, 'Street name query should be 5 or more characters.');
-  }
-
-  if (/\d+/.test(streetName)) {
-    return error(400, 'For more accurate results, please enter only street name values, no property numbers or other address information.');
-  }
-
-  let refuseCollectionData = [];
-  let gardenWasteCollectionData = [];
-
-  try {
-    const searchPageResponse = await fetch(gedlingRefuseSearchUrl);
-
-    if (!searchPageResponse.ok) {
-      return error(502, `Failed to fetch ${gedlingRefuseSearchUrl}`);
-    }
-
-    const searchPageHtml = await searchPageResponse.text();
-
-    const searchPageFormData = {
-      __VIEWSTATE: getAttributeValue(searchPageHtml, 'input#__VIEWSTATE'),
-      __VIEWSTATEGENERATOR: getAttributeValue(searchPageHtml, 'input#__VIEWSTATEGENERATOR'),
-      __EVENTVALIDATION: getAttributeValue(searchPageHtml, 'input#__EVENTVALIDATION'),
-    };
-
-    if (!searchPageFormData.__VIEWSTATE || !searchPageFormData.__EVENTVALIDATION) {
-      return error(502, `Unable to parse VIEWSTATE or EVENTVALIDATION from ${env.GEDLING_LEGACY_REFUSE_SEARCH_URL}`);
-    }
-
-    const formData = new FormData();
-
-    for (const key in searchPageFormData) {
-      if (searchPageFormData[key] != null) {
-        formData.append(key, searchPageFormData[key]);
-      }
-    }
-
-    formData.append('ctl00$MainContent$street', streetName);
-    formData.append('ctl00$MainContent$mybutton', 'Search');
-
-    const searchRequestResponse = await fetch(gedlingRefuseSearchUrl, {
-      method: 'POST',
-      body: formData,
-    });
-
-    if (!searchRequestResponse.ok) {
-      return error(502, `POST request to ${gedlingRefuseSearchUrl} failed.`)
-    }
-
-    const searchRequestResults = await searchRequestResponse.text();
-    const root = parse(searchRequestResults);
-
-    const refuseRows = root.querySelectorAll(
-      'table#ctl00_MainContent_streetgridview tbody tr'
-    );
-    const gardenRows = root.querySelectorAll(
-      'table#ctl00_MainContent_gardenGridView tbody tr'
-    );
-
-    if (refuseRows.length > 0) {
-      let refuseSubscribeUrl = null;
-
-      refuseRows.forEach((row) => {
-        const cells = row.removeWhitespace().querySelectorAll('td');
-        const rowData = cells.map((cell) => {
-          const text = cell.text?.trim() ?? '';
-
-          if (text === 'Download Calendar' || text === 'Subscribe') {
-            const link = cell.querySelector('a');
-            const href = link?.getAttribute('href') ?? null;
-
-            if (!href) {
-              return null;
-            }
-
-            if (text === 'Download Calendar') {
-              return formatRefuseCalendarPDFUrl(href);
-            }
-
-            if (text === 'Subscribe') {
-              refuseSubscribeUrl = href;
-              return href;
-            }
-          }
-
-          return text ?? null;
-        });
-
-        const identifier = getCollectionIdentifier(refuseSubscribeUrl);
-        rowData.push(identifier);
-        rowData.push(formatCollectionName(refuseSubscribeUrl));
-        rowData.push(formatCollectionUrl(identifier, false));
-
-        const rowObject = {};
-        for (const [index, key] of refuseCollectionJsonKeys.entries()) {
-          rowObject[key] = rowData[index] ?? null;
-        }
-
-        refuseCollectionData.push(rowObject);
-      });
-    }
-
-    if (gardenRows.length > 0) {
-      let gardenSubscribeUrl = null;
-
-      gardenRows.forEach((row) => {
-        const cells = row.removeWhitespace().querySelectorAll('td');
-        const rowData = cells.map((cell) => {
-          const text = cell.text?.trim() ?? '';
-
-          if (text === 'Download Calendar' || text === 'Subscribe') {
-            const link = cell.querySelector('a');
-            const href = link?.getAttribute('href') ?? null;
-
-            if (!href) {
-              return null;
-            }
-
-            if (text === 'Download Calendar') {
-              return formatGardenCalendarPDFUrl(href);
-            }
-
-            if (text === 'Subscribe') {
-              gardenSubscribeUrl = href;
-              return href;
-            }
-          }
-
-          return text ?? null;
-        });
-
-        const identifier = getCollectionIdentifier(gardenSubscribeUrl);
-        rowData.push(identifier);
-        rowData.push(formatCollectionName(gardenSubscribeUrl));
-        rowData.push(formatCollectionUrl(identifier, true));
-
-        const rowObject = {};
-        for (const [index, key] of gardenWasteCollectionJsonKeys.entries()) {
-          rowObject[key] = rowData[index] ?? null;
-        }
-
-        gardenWasteCollectionData.push(rowObject);
-      });
-    }
-
-    if (refuseCollectionData.length === 0 && gardenWasteCollectionData.length === 0) {
-      return error(404, 'The street name query did not return any bin collection data. Please check the street name entered is valid and within the Gedling Borough Council district and try again.');
-    }
-
-    const body = {
-      streetNameQuery: streetName,
-      refuseCollections: refuseCollectionData,
-      gardenWasteCollections: gardenWasteCollectionData,
-      viewState: searchPageFormData.__VIEWSTATE,
-      viewStateGenerator: searchPageFormData.__VIEWSTATEGENERATOR ?? null,
-      eventValidation: searchPageFormData.__EVENTVALIDATION ?? null,
-    };
-
-    return json(body);
-
-  } 
-  catch (err) {
-    console.error('Street search handler error:', err);
-    return error(500, 'Internal error occurred while processing street search.');
-  }
-});
 
 // Catch-all route for anything
 router.all('*', () => error(404));
