@@ -2,20 +2,23 @@
   "name": "gedling-bin-calendars",
   "version": "1.0.0",
   "type": "module",
+  "engines": {
+    "node": ">=22.12.0"
+  },
   "dependencies": {
-    "bootstrap": "^5.3.3",
-    "bootstrap-icons": "^1.11.3",
+    "bootstrap": "^5.3.9",
+    "bootstrap-icons": "^1.13.2",
     "fs-jetpack": "^5.1.0",
-    "ical-expander": "^3.1.0",
-    "itty-router": "^5.0.22",
-    "lodash-es": "^4.18.0",
-    "node-html-parser": "^6.1.13"
+    "ical-expander": "^3.2.0",
+    "itty-router": "^5.0.24",
+    "lodash-es": "^4.18.1",
+    "node-html-parser": "^9.0.7"
   },
   "devDependencies": {
-    "@cloudflare/puppeteer": "^1.0.7",
-    "chai": "^5.2.0",
-    "mocha": "^11.0",
-    "wrangler": "^4.61.1"
+    "@cloudflare/puppeteer": "^2.0.1",
+    "chai": "^6.3.0",
+    "mocha": "^12.0.3",
+    "wrangler": "^4.169.1"
   },
   "scripts": {
     "build": "node ./build.js",

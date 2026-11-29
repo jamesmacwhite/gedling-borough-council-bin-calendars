@@ -51,6 +51,8 @@ jobs:
 
       - name: Setup Node.js for JavaScript/JSON build
         uses: actions/setup-node@v4
+        with:
+          node-version-file: '.nvmrc'
       - run: npm i
       - run: npm run build
       - run: npm run test
