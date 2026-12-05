@@ -10,5 +10,6 @@ assets/js
 assets/fonts
 json
 node_modules
+samples
 vendor
 Gemfile.lock

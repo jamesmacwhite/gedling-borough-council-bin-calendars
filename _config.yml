@@ -24,6 +24,8 @@ exclude:
   - package.json
   - package-lock.json
   - README.md
+  - samples/
+  - scripts/
   - test/
   - USAGE.md
   - worker.js
