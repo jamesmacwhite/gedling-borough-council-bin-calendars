@@ -34,28 +34,28 @@ The Green bin collection is combined with the glass bin collection and occurs on
 
 Since 2025/26 it is no longer possible to directly see the specific schedule name for your address under the newer system. Using the previous dataset from the legacy refuse search system, the following address lookups are samples to map against.
 
-| Schedule name  | Sample address search |
-|----------------|-----------------------|
-| Monday G1      | Broad Valley Drive    |
-| Monday G2      | Roundwood Road        |
-| Monday G3      | Newman Road           |
-| Monday G4      | Oakwood Drive         |
-| Tuesday G1     | Valetta Road          |
-| Tuesday G2     | Acton Road            |
-| Tuesday G3     | Sunbury Gardens       |
-| Tuesday G4     | Ballantrae Close      |
-| Wednesday G1   | Weaverthorpe Road     |
-| Wednesday G2   | Charnwood Lane        |
-| Wednesday G3   | Woodthorpe Avenue     |
-| Wednesday G4   | Blenheim Avenue       |
-| Thursday G1    | Beaumaris Drive       |
-| Thursday G2    | Mays Close            |
-| Thursday G3    | Martins Hill          |
-| Thursday G4    | Cromford Avenue       |
-| Friday G1      | Midland Road          |
-| Friday G2      | Nether Pasture        |	
-| Friday G3      | Adbolton Avenue       |
-| Friday G4      | Acorn Drive           |
+| Schedule name  | Sample address search | Postcode |
+|----------------|-----------------------|----------|
+| Monday G1      | Broad Valley Drive    | NG6 8XA  |
+| Monday G2      | Roundwood Road        | NG5 6FJ  |
+| Monday G3      | Newman Road           | NG14 6LG |
+| Monday G4      | Oakwood Drive         | NG15 9DP |
+| Tuesday G1     | Valetta Road          | NG5 7JW  |
+| Tuesday G2     | Acton Road            | NG5 7AD  |
+| Tuesday G3     | Sunbury Gardens       | NG5 8EL  |
+| Tuesday G4     | Ballantrae Close      | NG5 8QH  |
+| Wednesday G1   | Weaverthorpe Road     | NG5 4PT  |
+| Wednesday G2   | Charnwood Lane        | NG5 6PE  |
+| Wednesday G3   | Woodthorpe Avenue     | NG5 4FD  |
+| Wednesday G4   | Blenheim Avenue       | NG3 6GD  |
+| Thursday G1    | Beaumaris Drive       | NG4 2RA  |
+| Thursday G2    | Mays Close            | NG4 1AX  |
+| Thursday G3    | Martins Hill          | NG4 1AZ  |
+| Thursday G4    | Cromford Avenue       | NG4 3RU  |
+| Friday G1      | Midland Road          | NG4 2HA  |
+| Friday G2      | Nether Pasture        | NG4 2JZ  |	
+| Friday G3      | Adbolton Avenue       | NG4 3NB  |
+| Friday G4      | Acorn Drive           | NG4 4AG  |
 
 ### Garden waste collection schedule
 
@@ -69,18 +69,18 @@ For garden waste collection, this is labelled as A - J with each letter being as
 * Thursday - D or I
 * Friday - E or J
 
-| Schedule name  | Sample address search |
-|----------------|-----------------------|
-| Monday A       | Broad Valley Drive    |
-| Tuesday B      | Valetta Road          |
-| Wednesday C    | Oakwood Drive         | 
-| Thursday D     | Roundwood Road        |
-| Friday E       | Nether Pasture        |
-| Monday F       | Cromford Avenue       | 
-| Tuesday G      | Midland Road          |
-| Wednesday H    | Newman Road           |
-| Thursday I     | Acorn Drive           |
-| Friday J       | Woodside Road         |
+| Schedule name  | Sample address search | Postcode |
+|----------------|-----------------------|----------|
+| Monday A       | Broad Valley Drive    | NG6 8XA  |
+| Tuesday B      | Valetta Road          | NG5 7JW  |
+| Wednesday C    | Oakwood Drive         | NG15 9DP |
+| Thursday D     | Roundwood Road        | NG5 6FJ  |
+| Friday E       | Nether Pasture        | NG4 2JZ  |
+| Monday F       | Cromford Avenue       | NG4 3RU  |
+| Tuesday G      | Midland Road          | NG4 2HA  |
+| Wednesday H    | Newman Road           | NG14 6LG |
+| Thursday I     | Acorn Drive           | NG4 4AG  |
+| Friday J       | Woodside Road         | NG14 5AW |
 
 Once you know your specific schedule, you can [find all calendars](https://www.gbcbincalendars.co.uk) available in HTML, iCal and JSON.
 
