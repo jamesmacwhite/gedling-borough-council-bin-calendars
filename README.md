@@ -16,8 +16,6 @@ If you are a new resident or are unsure of how the bin schedules work, they are 
 
 Gedling Borough Council has a more accessible search tool available on the [bin collections page](https://waste.digital.gedling.gov.uk/w/webpage/bin-collections) which uses an autocomplete address search to select a specific full address with postcode. This provides a yearly calendar page, allowing you to view the full calendar data. A URL with a unique hash and tokens are provided, allowing use you bookmark or re-use the URL.
 
-The legacy [refuse collection days](https://apps.gedling.gov.uk/refuse/search.aspx) search exists which maps street addresses to the specific schedule name e.g. Monday G1. This project was originally designed around this model, as it was how the PDF calendars were structured. The legacy search system is likely to be removed in the future and the specific schedule name is no longer displayed in the newer data, however the general schedule model likely remains valid.
-
 This project uses its own [API to proxy requests](https://github.com/jamesmacwhite/gedling-borough-council-bin-calendars/blob/main/API.md) and return data from both systems which can be used by other projects or applications interested in using the data.
 
 ### Refuse/recycling/glass
