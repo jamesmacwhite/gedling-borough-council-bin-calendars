@@ -262,6 +262,24 @@ function gardenSchedule(date) {
 }
 
 /**
+ * The garden waste season runs April to March, while the council calendar data runs December to
+ * November, so it spans two seasons. Garden calendars cover the season the data starts in, e.g.
+ * data from December 2026 gives the 2026/27 season, ending 31 March 2027: the single December
+ * collection and the March collections (there are none in January and February).
+ * Collections from April onwards belong to the next season and are left out.
+ */
+function gardenSeason(sample) {
+  const [year, month] = sample.collections[0].month.split('-').map(Number);
+  const startYear = month >= 4 ? year : year - 1;
+
+  return {
+    rangeStart: toDate(`${sample.collections[0].month}-01`),
+    rangeEnd: toDate(`${startYear + 1}-03-31`),
+    yearLabel: `${startYear}/${String(startYear + 1).slice(2)}`,
+  };
+}
+
+/**
  * Garden calendars: garden collections from every sample (garden and refuse) are grouped by
  * schedule, and each schedule must have identical dates across its samples.
  */
@@ -301,14 +319,18 @@ function convertGarden(sampleFiles) {
 
   [...schedules.entries()].sort().forEach(([name, { sample, dates, addresses }]) => {
     const [dayName, letter] = name.split(' ');
-    const range = sampleRange(sample);
+    const season = gardenSeason(sample);
 
     writeCalendar({
-      ...range,
+      ...season,
       fileId: `${dayName}_${letter}_garden`.toLowerCase(),
-      calendarName: `Gedling Borough Council Garden Waste Collection Service ${range.yearLabel} ${name}`,
+      calendarName: `Gedling Borough Council Garden Waste Collection Service ${season.yearLabel} ${name}`,
       weekday: weekdays.indexOf(dayName),
-      types: [{ summary: 'Garden Waste Collection', intervalWeeks: 2, dates }],
+      types: [{
+        summary: 'Garden Waste Collection',
+        intervalWeeks: 2,
+        dates: dates.filter(date => date >= season.rangeStart && date <= season.rangeEnd),
+      }],
       source: addresses.join('; '),
     });
   });

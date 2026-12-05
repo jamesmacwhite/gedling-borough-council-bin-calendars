@@ -53,10 +53,10 @@ describe('JSON calendar validation', function() {
 
     let calendarType = calendar.collectionType;
     let isGardenCollectionType = calendarType === 'Garden';
-    // Total collection dates can be 52 or 53 for refuse. Garden calendars follow the council's
-    // December to November calendar year (with no collections in January and February), so
-    // depending on the fortnight they contain 20 or 21 garden collections.
-    let expectedCollectionsMin = isGardenCollectionType ? 20 : 52;
+    // Total collection dates can be 52 or 53 for refuse. A full garden season (April to March) has 21,
+    // but the 2026/27 garden calendars only cover the part of the season in the council's current
+    // calendar data: the single December collection and the March collections (3 or 4 in total).
+    let expectedCollectionsMin = isGardenCollectionType ? 3 : 52;
     let expectedCollectionsMax = isGardenCollectionType ? 21 : 53;
     // Minimum collection dates in a month is 1 for garden bin but 4 for refuse
     let expectedCollectionsInMonthMin = isGardenCollectionType ? 1 : 4;
