@@ -71,16 +71,18 @@ For garden waste collection, this is labelled as A - J with each letter being as
 
 | Schedule name  | Sample address search | Postcode |
 |----------------|-----------------------|----------|
-| Monday A       | Broad Valley Drive    | NG6 8XA  |
-| Tuesday B      | Valetta Road          | NG5 7JW  |
-| Wednesday C    | Oakwood Drive         | NG15 9DP |
-| Thursday D     | Roundwood Road        | NG5 6FJ  |
-| Friday E       | Nether Pasture        | NG4 2JZ  |
-| Monday F       | Cromford Avenue       | NG4 3RU  |
-| Tuesday G      | Midland Road          | NG4 2HA  |
-| Wednesday H    | Newman Road           | NG14 6LG |
-| Thursday I     | Acorn Drive           | NG4 4AG  |
+| Monday A       | Oakwood Drive         | NG15 9DP |
+| Tuesday B      | Newman Road           | NG14 6LG |
+| Wednesday C    | Woodthorpe Avenue     | NG5 4FD  |
+| Thursday D     | Valetta Road          | NG5 7JW  |
+| Friday E       | Sunbury Gardens       | NG5 8EL  |
+| Monday F       | Broad Valley Drive    | NG6 8XA  |
+| Tuesday G      | Adbolton Avenue       | NG4 3NB  |
+| Wednesday H    | Acorn Drive           | NG4 4AG  |
+| Thursday I     | Cromford Avenue       | NG4 3RU  |
 | Friday J       | Woodside Road         | NG14 5AW |
+
+The council no longer shows the garden waste schedule letter, and since 2026/27 many streets have moved to a different garden waste weekday. The letter is now derived from the collection weekday and fortnight: A - E collect in the same fortnight as the 2025/26 Monday A schedule (e.g. 30 March 2026) and F - J in the alternate fortnight. Garden waste collections only appear for addresses subscribed to the service, so a sample street may need a few house numbers trying before one shows garden collections.
 
 Once you know your specific schedule, you can [find all calendars](https://www.gbcbincalendars.co.uk) available in HTML, iCal and JSON.
 
